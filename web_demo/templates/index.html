@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>MiniRDBMS Task Board</title>
+    <style>
+      body { font-family: system-ui, sans-serif; background:#f6f7fb; margin:0; }
+      main { max-width: 800px; margin: 0 auto; padding: 2rem 1rem; }
+      .card { background:#fff; border-radius: 12px; padding: 1rem; margin: 1rem 0; box-shadow: 0 10px 20px rgba(0,0,0,.06); }
+      input { padding:.6rem .8rem; border:1px solid #d9dde7; border-radius:10px; width:100%; }
+      button { padding:.6rem 1rem; border:0; border-radius:999px; background:#2f5bff; color:#fff; font-weight:600; cursor:pointer; }
+      .row { display:flex; gap:.75rem; align-items:center; }
+      .task { display:flex; justify-content:space-between; align-items:center; gap:.75rem; padding:.7rem; background:#f9faff; border-radius:10px; margin:.5rem 0; }
+      .task.done { opacity:.7; }
+      .task.done input[type="text"] { text-decoration: line-through; }
+      .ghost { background:transparent; border:1px solid #d9dde7; color:#111; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="card">
+        <h1>Task Board</h1>
+        <p>A tiny CRUD app backed by your custom Python mini-RDBMS.</p>
+      </div>
+
+      <div class="card">
+        <form id="task-form" class="row">
+          <input id="title" placeholder="New task title..." required />
+          <button type="submit">Add</button>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content: space-between;">
+          <h2 style="margin:0;">Tasks</h2>
+          <button id="refresh" class="ghost" type="button">Refresh</button>
+        </div>
+        <div id="tasks"></div>
+      </div>
+    </main>
+
+    <script>
+      const tasksEl = document.getElementById("tasks");
+      const form = document.getElementById("task-form");
+      const titleEl = document.getElementById("title");
+      const refreshBtn = document.getElementById("refresh");
+
+      async function apiList() {
+        const res = await fetch("/api/tasks");
+        const data = await res.json();
+        return data.tasks || [];
+      }
+
+      async function apiCreate(title) {
+        const res = await fetch("/api/tasks", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({ title, done: false })
+        });
+        return res.json();
+      }
+
+      async function apiUpdate(id, updates) {
+        const res = await fetch(`/api/tasks/${id}`, {
+          method: "PUT",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify(updates)
+        });
+        return res.json();
+      }
+
+      async function apiDelete(id) {
+        const res = await fetch(`/api/tasks/${id}`, { method: "DELETE" });
+        return res.json();
+      }
+
+      function render(tasks) {
+        tasksEl.innerHTML = "";
+        if (tasks.length === 0) {
+          tasksEl.textContent = "No tasks yet.";
+          return;
+        }
+
+        for (const t of tasks) {
+          const row = document.createElement("div");
+          row.className = "task" + (t.done ? " done" : "");
+
+          const left = document.createElement("div");
+          left.style.display = "flex";
+          left.style.gap = ".5rem";
+          left.style.alignItems = "center";
+
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = !!t.done;
+
+          const input = document.createElement("input");
+          input.value = t.title;
+
+          left.appendChild(checkbox);
+          left.appendChild(input);
+
+          const right = document.createElement("div");
+          right.style.display = "flex";
+          right.style.gap = ".5rem";
+
+          const save = document.createElement("button");
+          save.textContent = "Save";
+
+          const del = document.createElement("button");
+          del.textContent = "Delete";
+          del.className = "ghost";
+
+          right.appendChild(save);
+          right.appendChild(del);
+
+          checkbox.addEventListener("change", async () => {
+            await apiUpdate(t.id, { title: input.value, done: checkbox.checked });
+            await load();
+          });
+
+          save.addEventListener("click", async () => {
+            await apiUpdate(t.id, { title: input.value, done: checkbox.checked });
+            await load();
+          });
+
+          del.addEventListener("click", async () => {
+            await apiDelete(t.id);
+            await load();
+          });
+
+          row.appendChild(left);
+          row.appendChild(right);
+          tasksEl.appendChild(row);
+        }
+      }
+
+      async function load() {
+        const tasks = await apiList();
+        render(tasks);
+      }
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const title = titleEl.value.trim();
+        if (!title) return;
+        await apiCreate(title);
+        titleEl.value = "";
+        await load();
+      });
+
+      refreshBtn.addEventListener("click", async () => {
+  refreshBtn.disabled = true;
+  refreshBtn.textContent = "Refreshing...";
+  try {
+    await load();
+  } finally {
+    refreshBtn.disabled = false;
+    refreshBtn.textContent = "Refresh";
+  }
+});
+
+
+      load();
+    </script>
+  </body>
+</html>
